@@ -16,10 +16,10 @@ index a0303d4..6ec07f9 100644
          loadChildren: () => import('./pages/system/system.routes').then((module) => module.systemRoutes),
 diff --git a/src/app/pages/system/hardware-inventory/hardware-inventory.component.html b/src/app/pages/system/hardware-inventory/hardware-inventory.component.html
 new file mode 100644
-index 0000000..8e7fa2f
+index 0000000..a45b913
 --- /dev/null
 +++ b/src/app/pages/system/hardware-inventory/hardware-inventory.component.html
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,55 @@
 +<h1>Hardware Inventory</h1>
 +<button type="button" (click)="refresh()">Refresh inventory</button>
 +@if (error()) { <p role="alert">{{ error() }}</p> }
@@ -46,6 +46,26 @@ index 0000000..8e7fa2f
 +  } @else { <p>Graphics inventory unavailable.</p> }
 +</section>
 +<section>
++  <h2>Storage devices</h2>
++  @if (disks(); as devices) {
++    <div class="rows">
++      @for (device of devices; track device.identifier) {
++        <article>{{ device.description || device.model }} · {{ device.devname }} · {{ device.serial }} · {{ (device.size / 1000000000000).toFixed(2) }} TB</article>
++      } @empty { <p>No storage devices reported.</p> }
++    </div>
++  } @else { <p>Storage inventory unavailable.</p> }
++</section>
++<section>
++  <h2>Network interfaces</h2>
++  @if (network(); as devices) {
++    <div class="rows">
++      @for (device of devices; track device.id) {
++        <article>{{ device.name }} · {{ device.type }} · {{ device.description }}</article>
++      } @empty { <p>No network interfaces reported.</p> }
++    </div>
++  } @else { <p>Network inventory unavailable.</p> }
++</section>
++<section>
 +  <h2>USB devices</h2>
 +  @if (usb(); as devices) {
 +    <div class="rows">
@@ -57,15 +77,17 @@ index 0000000..8e7fa2f
 +</section>
 diff --git a/src/app/pages/system/hardware-inventory/hardware-inventory.component.ts b/src/app/pages/system/hardware-inventory/hardware-inventory.component.ts
 new file mode 100644
-index 0000000..bc61848
+index 0000000..3cd4823
 --- /dev/null
 +++ b/src/app/pages/system/hardware-inventory/hardware-inventory.component.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,47 @@
 +import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 +import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 +import { catchError, of } from 'rxjs';
 +import { DeviceType } from 'app/enums/device-type.enum';
 +import { Device } from 'app/interfaces/device.interface';
++import { Disk } from 'app/interfaces/disk.interface';
++import { NetworkInterface } from 'app/interfaces/network-interface.interface';
 +import { SystemInfo } from 'app/interfaces/system-info.interface';
 +import { AvailableUsb } from 'app/interfaces/virtualization.interface';
 +import { ApiService } from 'app/modules/websocket/api.service';
@@ -82,6 +104,8 @@ index 0000000..bc61848
 +  protected readonly system = signal<SystemInfo | null>(null);
 +  protected readonly gpus = signal<Device[] | null>(null);
 +  protected readonly usb = signal<AvailableUsb[] | null>(null);
++  protected readonly disks = signal<Disk[] | null>(null);
++  protected readonly network = signal<NetworkInterface[] | null>(null);
 +  protected readonly error = signal('');
 +
 +  constructor() { this.refresh(); }
@@ -98,6 +122,10 @@ index 0000000..bc61848
 +    this.api.call('virt.device.usb_choices').pipe(
 +      catchError(() => of(null)), takeUntilDestroyed(this.destroyRef),
 +    ).subscribe((value) => this.usb.set(value ? Object.values(value) : null));
++    this.api.call('disk.query').pipe(catchError(() => of(null)), takeUntilDestroyed(this.destroyRef))
++      .subscribe((value) => this.disks.set(value));
++    this.api.call('interface.query').pipe(catchError(() => of(null)), takeUntilDestroyed(this.destroyRef))
++      .subscribe((value) => this.network.set(value));
 +  }
 +}
 diff --git a/src/app/pages/system/system.routes.ts b/src/app/pages/system/system.routes.ts
