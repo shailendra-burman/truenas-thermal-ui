@@ -1,0 +1,54 @@
+name: Create design discussion
+
+on:
+  push:
+    paths:
+      - '.github/workflows/design-discussion.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  discussions: write
+  issues: read
+
+jobs:
+  discussion:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the design discussion if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo_name="${GITHUB_REPOSITORY#*/}"
+          data=$(gh api graphql -f owner="$GITHUB_REPOSITORY_OWNER" -f name="$repo_name" -f query='
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                id
+                hasDiscussionsEnabled
+                discussionCategories(first: 20) { nodes { id name } }
+                discussions(first: 100) { nodes { title url } }
+              }
+            }')
+          if [ "$(jq -r '.data.repository.hasDiscussionsEnabled' <<< "$data")" != true ]; then
+            echo "::error::Enable Discussions in repository Settings and run this workflow again."
+            exit 1
+          fi
+          title="Native thermal monitoring and release deployment"
+          existing=$(jq -r --arg title "$title" '.data.repository.discussions.nodes[] | select(.title == $title) | .url' <<< "$data")
+          if [ -n "$existing" ]; then
+            echo "$existing"
+            exit 0
+          fi
+          repo_id=$(jq -r '.data.repository.id' <<< "$data")
+          category_id=$(jq -r '[.data.repository.discussionCategories.nodes[] | select(.name == "General")][0].id // .data.repository.discussionCategories.nodes[0].id // empty' <<< "$data")
+          if [ -z "$category_id" ]; then
+            echo "::error::No discussion category is available."
+            exit 1
+          fi
+          body=$(gh issue view 1 --json body --jq .body)
+          gh api graphql -f repo="$repo_id" -f category="$category_id" -f title="$title" -f body="$body" -f query='
+            mutation($repo: ID!, $category: ID!, $title: String!, $body: String!) {
+              createDiscussion(input: {repositoryId: $repo, categoryId: $category, title: $title, body: $body}) {
+                discussion { url }
+              }
+            }' --jq '.data.createDiscussion.discussion.url'
