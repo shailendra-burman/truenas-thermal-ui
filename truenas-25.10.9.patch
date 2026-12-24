@@ -14,22 +14,146 @@ index a0303d4..6ec07f9 100644
        {
          path: 'system',
          loadChildren: () => import('./pages/system/system.routes').then((module) => module.systemRoutes),
-diff --git a/src/app/pages/thermal-console/thermal-console.component.html b/src/app/pages/thermal-console/thermal-console.component.html
+diff --git a/src/app/pages/system/hardware-inventory/hardware-inventory.component.html b/src/app/pages/system/hardware-inventory/hardware-inventory.component.html
 new file mode 100644
-index 0000000..cf34662
+index 0000000..8e7fa2f
 --- /dev/null
-+++ b/src/app/pages/thermal-console/thermal-console.component.html
-@@ -0,0 +1,41 @@
-+<h1>Thermal Console</h1>
-+<p>Live readings from your TrueNAS session.</p>
-+@if (info(); as system) {
++++ b/src/app/pages/system/hardware-inventory/hardware-inventory.component.html
+@@ -0,0 +1,35 @@
++<h1>Hardware Inventory</h1>
++<button type="button" (click)="refresh()">Refresh inventory</button>
++@if (error()) { <p role="alert">{{ error() }}</p> }
++@if (system(); as info) {
 +  <section>
 +    <h2>System</h2>
-+    <p>{{ system.hostname }} · {{ system.model }}</p>
-+    <p>{{ system.physical_cores }} physical cores · {{ system.cores }} logical CPUs</p>
-+    <p>TrueNAS {{ system.version }}</p>
++    <article>
++      <p>{{ info.system_manufacturer }} {{ info.system_product || info.model }}</p>
++      <p>Platform {{ info.platform }}</p>
++      <p>{{ info.physical_cores }} physical cores · {{ info.cores }} logical CPUs</p>
++      <p>Memory {{ (info.physmem / 1073741824).toFixed(1) }} GiB · ECC {{ info.ecc_memory ? 'reported' : 'not reported' }}</p>
++      <p>TrueNAS {{ info.version }}</p>
++    </article>
 +  </section>
 +}
++<section>
++  <h2>Graphics devices</h2>
++  @if (gpus(); as devices) {
++    <div class="rows">
++      @for (device of devices; track device.addr.pci_slot) {
++        <article>{{ device.description }} · {{ device.addr.pci_slot }}</article>
++      } @empty { <p>No graphics devices reported.</p> }
++    </div>
++  } @else { <p>Graphics inventory unavailable.</p> }
++</section>
++<section>
++  <h2>USB devices</h2>
++  @if (usb(); as devices) {
++    <div class="rows">
++      @for (device of devices; track $index) {
++        <article>{{ device.manufacturer }} {{ device.product }} · {{ device.vendor_id }}:{{ device.product_id }} · Bus {{ device.bus }}, device {{ device.dev }}</article>
++      } @empty { <p>No USB devices reported.</p> }
++    </div>
++  } @else { <p>USB inventory unavailable.</p> }
++</section>
+diff --git a/src/app/pages/system/hardware-inventory/hardware-inventory.component.ts b/src/app/pages/system/hardware-inventory/hardware-inventory.component.ts
+new file mode 100644
+index 0000000..bc61848
+--- /dev/null
++++ b/src/app/pages/system/hardware-inventory/hardware-inventory.component.ts
+@@ -0,0 +1,39 @@
++import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
++import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
++import { catchError, of } from 'rxjs';
++import { DeviceType } from 'app/enums/device-type.enum';
++import { Device } from 'app/interfaces/device.interface';
++import { SystemInfo } from 'app/interfaces/system-info.interface';
++import { AvailableUsb } from 'app/interfaces/virtualization.interface';
++import { ApiService } from 'app/modules/websocket/api.service';
++
++@Component({
++  selector: 'ix-hardware-inventory',
++  changeDetection: ChangeDetectionStrategy.OnPush,
++  templateUrl: './hardware-inventory.component.html',
++  styles: [`section { margin: 1.5rem 0; } .rows { display: grid; gap: 8px; } article { padding: 12px; border: 1px solid var(--lines, #777); border-radius: 8px; }`],
++})
++export class HardwareInventoryComponent {
++  private readonly api = inject(ApiService);
++  private readonly destroyRef = inject(DestroyRef);
++  protected readonly system = signal<SystemInfo | null>(null);
++  protected readonly gpus = signal<Device[] | null>(null);
++  protected readonly usb = signal<AvailableUsb[] | null>(null);
++  protected readonly error = signal('');
++
++  constructor() { this.refresh(); }
++
++  protected refresh(): void {
++    this.error.set('');
++    this.api.call('system.info').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
++      next: (value) => this.system.set(value),
++      error: () => this.error.set('System information unavailable'),
++    });
++    this.api.call('device.get_info', [{ type: DeviceType.Gpu }]).pipe(
++      catchError(() => of(null)), takeUntilDestroyed(this.destroyRef),
++    ).subscribe((value) => this.gpus.set(value));
++    this.api.call('virt.device.usb_choices').pipe(
++      catchError(() => of(null)), takeUntilDestroyed(this.destroyRef),
++    ).subscribe((value) => this.usb.set(value ? Object.values(value) : null));
++  }
++}
+diff --git a/src/app/pages/system/system.routes.ts b/src/app/pages/system/system.routes.ts
+index 08cd9e1..f166719 100644
+--- a/src/app/pages/system/system.routes.ts
++++ b/src/app/pages/system/system.routes.ts
+@@ -36,6 +36,11 @@ export const systemRoutes: Routes = [
+           data: { title: T('General Settings'), breadcrumb: null },
+         }],
+       },
++      {
++        path: 'hardware',
++        data: { title: T('Hardware Inventory'), breadcrumb: null },
++        loadComponent: () => import('./hardware-inventory/hardware-inventory.component').then((m) => m.HardwareInventoryComponent),
++      },
+       {
+         path: 'advanced',
+         component: AdvancedSettingsComponent,
+diff --git a/src/app/pages/thermal-console/thermal-console.component.html b/src/app/pages/thermal-console/thermal-console.component.html
+new file mode 100644
+index 0000000..c95b6fa
+--- /dev/null
++++ b/src/app/pages/thermal-console/thermal-console.component.html
+@@ -0,0 +1,71 @@
++<h1>Thermal Console</h1>
++<p>Live readings from your TrueNAS session.</p>
++
++<ng-template #historyChart let-key>
++  @if (chart(key); as data) {
++    <svg class="history-chart" viewBox="0 0 240 68" role="img" aria-label="Temperature history over the last six hours">
++      @for (segment of data.segments; track $index) {
++        <polyline [attr.points]="segment" fill="none" stroke="currentColor" stroke-width="2" />
++      }
++    </svg>
++    <small>6h history · {{ data.min }}–{{ data.max }} °C</small>
++  } @else {
++    <small>History unavailable</small>
++  }
++</ng-template>
++
++<ng-template #diskCard let-disk>
++  <article>
++    <span>{{ disk.description || disk.model }}</span>
++    <small>{{ disk.devname }} · {{ disk.model }}</small>
++    <strong>@if (diskTemperature(disk) !== null) { {{ diskTemperature(disk) }} °C } @else { Unavailable }</strong>
++    <small>Serial {{ disk.serial }}</small>
++    <ng-container [ngTemplateOutlet]="historyChart" [ngTemplateOutletContext]="{ $implicit: disk.devname }" />
++    <details>
++      <summary>Set display name</summary>
++      <label>TrueNAS disk description <input #nameInput [value]="disk.description || ''" /></label>
++      <button type="button" (click)="saveLabel(disk, nameInput.value)">Save name</button>
++      <small role="status">{{ labelStatus()[disk.identifier] }}</small>
++    </details>
++  </article>
++</ng-template>
++
 +<section>
 +  <h2>CPU temperatures</h2>
 +  <div class="cards">
@@ -39,55 +163,69 @@ index 0000000..cf34662
 +      <p>CPU temperature readings are unavailable.</p>
 +    }
 +  </div>
++  <p>CPU temperature history</p>
++  <ng-container [ngTemplateOutlet]="historyChart" [ngTemplateOutletContext]="{ $implicit: 'cpu' }" />
 +</section>
 +<section>
 +  <h2>Disk temperatures</h2>
-+  <p>Refreshes every minute. A disk without a reading is shown as unavailable.</p>
++  <p>Live readings refresh every minute. Names are saved in the TrueNAS disk description.</p>
 +  <div class="cards">
-+    @for (disk of disks(); track disk.identifier) {
-+      <article>
-+        <span>{{ disk.devname }} · {{ disk.model }}</span>
-+        <strong>@if (diskTemperature(disk) !== null) { {{ diskTemperature(disk) }} °C } @else { Unavailable }</strong>
-+        <small>{{ disk.serial }}</small>
-+      </article>
++    @for (disk of localDisks(); track disk.identifier) {
++      <ng-container [ngTemplateOutlet]="diskCard" [ngTemplateOutletContext]="{ $implicit: disk }" />
 +    }
 +  </div>
-+  @if (updated(); as time) {
-+    <p>Last disk update {{ time.toLocaleTimeString() }}</p>
-+  }
-+  @if (error()) { <p role="alert">{{ error() }}</p> }
 +</section>
++@if (externalDevices().length) {
++  <section>
++    <h2>External storage and DAS</h2>
++    <p>Hardware RAID may hide individual drives and their temperatures.</p>
++    <div class="cards">
++      @for (disk of externalDevices(); track disk.identifier) {
++        <ng-container [ngTemplateOutlet]="diskCard" [ngTemplateOutletContext]="{ $implicit: disk }" />
++      }
++    </div>
++  </section>
++}
++@if (updated(); as time) { <p>Last disk update {{ time.toLocaleTimeString() }}</p> }
++@if (error()) { <p role="alert">{{ error() }}</p> }
++@if (historyError()) { <p role="status">{{ historyError() }}</p> }
 +<section>
 +  <h2>Fans</h2>
 +  <p>TrueNAS reporting does not expose motherboard fan RPM through this page's API. Use the NAS Thermal Console for exposed hardware sensors.</p>
 +</section>
 diff --git a/src/app/pages/thermal-console/thermal-console.component.scss b/src/app/pages/thermal-console/thermal-console.component.scss
 new file mode 100644
-index 0000000..cc3cd21
+index 0000000..dd71f73
 --- /dev/null
 +++ b/src/app/pages/thermal-console/thermal-console.component.scss
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,8 @@
 +section { margin: 1.5rem 0; }
 +.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 +article { border: 1px solid var(--lines, #777); border-radius: 8px; padding: 16px; display: grid; gap: 8px; }
 +strong { font-size: 1.6rem; }
 +small { overflow-wrap: anywhere; }
++.history-chart { width: min(100%, 280px); height: 78px; color: var(--primary, #58a6ff); }
++input { display: block; width: 100%; }
++button { margin-top: 8px; }
 diff --git a/src/app/pages/thermal-console/thermal-console.component.ts b/src/app/pages/thermal-console/thermal-console.component.ts
 new file mode 100644
-index 0000000..6a1080b
+index 0000000..17fb259
 --- /dev/null
 +++ b/src/app/pages/thermal-console/thermal-console.component.ts
-@@ -0,0 +1,56 @@
-+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+@@ -0,0 +1,136 @@
++import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
++import { NgTemplateOutlet } from '@angular/common';
 +import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-+import { catchError, EMPTY, exhaustMap, forkJoin, timer } from 'rxjs';
++import { catchError, EMPTY, exhaustMap, forkJoin, switchMap, timer } from 'rxjs';
 +import { Disk, DiskTemperatures } from 'app/interfaces/disk.interface';
++import { ReportingNameAndId } from 'app/interfaces/reporting.interface';
 +import { SystemInfo } from 'app/interfaces/system-info.interface';
 +import { ApiService } from 'app/modules/websocket/api.service';
 +
 +@Component({
 +  selector: 'ix-thermal-console',
 +  changeDetection: ChangeDetectionStrategy.OnPush,
++  imports: [NgTemplateOutlet],
 +  templateUrl: './thermal-console.component.html',
 +  styleUrls: ['./thermal-console.component.scss'],
 +})
@@ -96,10 +234,15 @@ index 0000000..6a1080b
 +  private readonly destroyRef = inject(DestroyRef);
 +  protected readonly info = signal<SystemInfo | null>(null);
 +  protected readonly disks = signal<Disk[]>([]);
++  protected readonly externalDevices = computed(() => this.disks().filter((disk) => this.isExternalDevice(disk)));
++  protected readonly localDisks = computed(() => this.disks().filter((disk) => !this.isExternalDevice(disk)));
 +  protected readonly temperatures = signal<DiskTemperatures>({});
 +  protected readonly cpu = signal<{ name: string; value: number }[]>([]);
 +  protected readonly updated = signal<Date | null>(null);
 +  protected readonly error = signal('');
++  protected readonly history = signal<Record<string, number[][]>>({});
++  protected readonly historyError = signal('');
++  protected readonly labelStatus = signal<Record<string, string>>({});
 +
 +  constructor() {
 +    this.api.call('system.info').pipe(takeUntilDestroyed(this.destroyRef))
@@ -128,14 +271,86 @@ index 0000000..6a1080b
 +      this.updated.set(new Date());
 +      this.error.set('');
 +    });
++
++    timer(0, 300000).pipe(
++      exhaustMap(() => this.api.call('reporting.netdata_graphs').pipe(
++        switchMap((graphs) => {
++          const identifiers = graphs.find((graph) => graph.name === 'disktemp')?.identifiers || [];
++          const queries: ReportingNameAndId[] = [
++            { name: 'cputemp' },
++            ...identifiers.map((identifier) => ({ name: 'disktemp', identifier })),
++          ];
++          const end = Math.floor(Date.now() / 1000);
++          return this.api.call('reporting.netdata_get_data', [queries as [ReportingNameAndId], { start: end - 21600, end }]);
++        }),
++        catchError(() => {
++          this.historyError.set('Temperature history is currently unavailable.');
++          return EMPTY;
++        }),
++      )),
++      takeUntilDestroyed(this.destroyRef),
++    ).subscribe((reports) => {
++      const readings: Record<string, number[][]> = {};
++      for (const report of reports) {
++        if (Array.isArray(report.data)) {
++          const key = report.name === 'cputemp' ? 'cpu' : report.identifier?.split(' | ')[0];
++          if (key) readings[key] = report.data;
++        }
++      }
++      this.history.set(readings);
++      this.historyError.set('');
++    });
 +  }
 +
 +  protected diskTemperature(disk: Disk): number | null {
 +    return this.temperatures()[disk.name] ?? this.temperatures()[disk.devname] ?? null;
 +  }
++
++  private isExternalDevice(disk: Disk): boolean {
++    // TrueNAS can report a USB RAID bridge as ATA. Its model identifies this enclosure.
++    return disk.bus === 'USB' || /jmicron.*raid/i.test(disk.model || '');
++  }
++
++  protected saveLabel(disk: Disk, value: string): void {
++    const description = value.trim();
++    this.labelStatus.update((status) => ({ ...status, [disk.identifier]: 'Saving…' }));
++    this.api.call('disk.update', [disk.identifier, { description }])
++      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
++        next: (updated) => {
++          this.disks.update((disks) => disks.map((item) => item.identifier === disk.identifier ? updated : item));
++          this.labelStatus.update((status) => ({ ...status, [disk.identifier]: 'Saved' }));
++        },
++        error: () => this.labelStatus.update((status) => ({ ...status, [disk.identifier]: 'Could not save label' })),
++      });
++  }
++
++  protected chart(key: string): { segments: string[]; min: number; max: number } | null {
++    const rows = this.history()[key];
++    if (!rows?.length) return null;
++    const values = rows.map((row) => row[1]).filter((value) => typeof value === 'number' && Number.isFinite(value));
++    if (!values.length) return null;
++    const min = Math.min(...values);
++    const max = Math.max(...values);
++    const floor = min - 2;
++    const ceiling = max + 2;
++    const start = rows[0][0];
++    const span = Math.max(1, rows[rows.length - 1][0] - start);
++    const segments: string[] = [];
++    let points: string[] = [];
++    for (const [time, value] of rows) {
++      if (typeof value !== 'number' || !Number.isFinite(value)) {
++        if (points.length) segments.push(points.join(' '));
++        points = [];
++      } else {
++        points.push(`${4 + 232 * (time - start) / span},${64 - 60 * (value - floor) / (ceiling - floor)}`);
++      }
++    }
++    if (points.length) segments.push(points.join(' '));
++    return { segments, min, max };
++  }
 +}
 diff --git a/src/app/services/navigation/navigation.service.ts b/src/app/services/navigation/navigation.service.ts
-index 3f76109..71622e1 100644
+index 3f76109..44ba535 100644
 --- a/src/app/services/navigation/navigation.service.ts
 +++ b/src/app/services/navigation/navigation.service.ts
 @@ -23,6 +23,13 @@ export class NavigationService {
@@ -152,3 +367,11 @@ index 3f76109..71622e1 100644
      {
        name: T('Storage'),
        type: MenuItemType.Link,
+@@ -110,6 +117,7 @@ export class NavigationService {
+       sub: [
+         { name: T('Update'), state: 'update' },
+         { name: T('General Settings'), state: 'general' },
++        { name: T('Hardware Inventory'), state: 'hardware' },
+         { name: T('Advanced Settings'), state: 'advanced' },
+         { name: T('Network'), state: 'network' },
+         { name: T('Boot'), state: 'boot' },
