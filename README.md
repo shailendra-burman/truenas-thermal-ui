@@ -75,3 +75,7 @@ system image installation.
 Join the [design discussion](https://github.com/shailendra-burman/truenas-thermal-ui/discussions/2) for proposals, sensor support,
 release compatibility and deployment planning. Use issues for actionable
 release failures and implementation work.
+
+## SNAS integration
+
+The [SNAS repository](https://github.com/shailendra-burman/nas-data-ingestion) maintains a combined 25.10.9 WebUI patch including Thermal Console, Hardware Inventory and SNAS. Use its combined build for installations with SNAS. Building and installing the thermal-only patch would remove the SNAS menu. Reconcile both patches when updating the TrueNAS baseline.
