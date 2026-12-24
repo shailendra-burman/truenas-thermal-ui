@@ -1,13 +1,20 @@
 # TrueNAS Thermal UI
 
-A native Thermal Console page for the TrueNAS admin interface. The patch adds
-a sidebar entry and uses the authenticated TrueNAS WebSocket session to show
-CPU and disk temperatures and system information.
+A native Thermal Console and a System → Hardware Inventory page for the
+TrueNAS admin interface. Both use the authenticated TrueNAS session.
 
 ## Status
 
-The initial patch targets TrueNAS WebUI 25.10.9 and its production Angular
-build completed successfully. The page has not been deployed to the NAS.
+The patch targets TrueNAS WebUI 25.10.9. The Thermal Console shows current
+readings and six hours of available CPU and disk history. It groups known
+JMicron RAID bridges and devices reported as USB under external storage.
+Disk names are saved to the TrueNAS disk description field using disk.update.
+The Hardware Inventory page lists system details, graphics, USB, storage and
+network interfaces exposed by the TrueNAS API. The standalone console can
+provide additional information from Linux sysfs, including PCI and BIOS details.
+
+The latest build was staged for installation on the NAS. Its installation
+requires administrator privileges and updates the existing startup task.
 Motherboard fan RPM and the full hardware inventory remain in the separate
 NAS Thermal Console. The native reporting API on the target NAS does not
 expose fan RPM.
@@ -48,10 +55,12 @@ and replace the patch after reviewing changes for a new release.
 
 ## Deployment
 
-TrueNAS 25.10.9 has a read-only system filesystem. The supported custom app
-interface cannot replace the native admin UI. Deploying this patch requires
-a custom TrueNAS system image or an unsupported modification to the installed
-UI. A custom image needs its own build, upgrade and recovery process.
+TrueNAS 25.10.9 has a read-only system filesystem. The staged installer mounts
+the compiled UI from the NVMe dataset over the system UI directory. This is
+an unsupported customization. A TrueNAS post initialization task restores
+the mount after reboot while the version matches. Disable that task before
+unmounting the customization. A custom system image would need its own build,
+upgrade and recovery process.
 The workflow builds UI assets only and never changes a NAS.
 
 Keep the existing NAS Thermal Console available while developing a supported
