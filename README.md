@@ -41,6 +41,8 @@ upstream source and is distributed under GPL-3.0 with the accompanying license.
 The GitHub Actions workflow checks upstream WebUI release tags daily. For a
 new stable tag it attempts to apply the patch and build the UI. It opens a
 tracking issue and uploads the build as an artifact when compilation succeeds.
+For successful builds it also proposes a draft pull request with the updated
+patch and baseline. The repository must allow Actions to create pull requests.
 Run it manually from Actions to build a selected tag. Update `BASE_VERSION`
 and replace the patch after reviewing changes for a new release.
 
