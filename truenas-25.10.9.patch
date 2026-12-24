@@ -149,7 +149,7 @@ new file mode 100644
 index 0000000..c95b6fa
 --- /dev/null
 +++ b/src/app/pages/thermal-console/thermal-console.component.html
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,76 @@
 +<h1>Thermal Console</h1>
 +<p>Live readings from your TrueNAS session.</p>
 +
@@ -197,11 +197,16 @@ index 0000000..c95b6fa
 +<section>
 +  <h2>Disk temperatures</h2>
 +  <p>Live readings refresh every minute. Names are saved in the TrueNAS disk description.</p>
-+  <div class="cards">
-+    @for (disk of localDisks(); track disk.identifier) {
-+      <ng-container [ngTemplateOutlet]="diskCard" [ngTemplateOutletContext]="{ $implicit: disk }" />
-+    }
-+  </div>
++  @for (group of localDiskGroups(); track group.title) {
++    <h3>{{ group.title }}</h3>
++    <div class="cards">
++      @for (disk of group.disks; track disk.identifier) {
++        <ng-container [ngTemplateOutlet]="diskCard" [ngTemplateOutletContext]="{ $implicit: disk }" />
++      }
++    </div>
++  } @empty {
++    <p>No internal disks reported.</p>
++  }
 +</section>
 +@if (externalDevices().length) {
 +  <section>
@@ -240,7 +245,7 @@ new file mode 100644
 index 0000000..17fb259
 --- /dev/null
 +++ b/src/app/pages/thermal-console/thermal-console.component.ts
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,157 @@
 +import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 +import { NgTemplateOutlet } from '@angular/common';
 +import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -262,8 +267,24 @@ index 0000000..17fb259
 +  private readonly destroyRef = inject(DestroyRef);
 +  protected readonly info = signal<SystemInfo | null>(null);
 +  protected readonly disks = signal<Disk[]>([]);
-+  protected readonly externalDevices = computed(() => this.disks().filter((disk) => this.isExternalDevice(disk)));
-+  protected readonly localDisks = computed(() => this.disks().filter((disk) => !this.isExternalDevice(disk)));
++  private readonly nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
++  private readonly sortedDisks = computed(() => [...this.disks()].sort((a, b) => {
++    const aName = a.description?.trim() || a.model || a.name;
++    const bName = b.description?.trim() || b.model || b.name;
++    return this.nameOrder.compare(aName, bName)
++      || this.nameOrder.compare(a.serial || a.identifier, b.serial || b.identifier);
++  }));
++  protected readonly externalDevices = computed(() => this.sortedDisks().filter((disk) => this.isExternalDevice(disk)));
++  protected readonly localDiskGroups = computed(() => {
++    const disks = this.sortedDisks().filter((disk) => !this.isExternalDevice(disk));
++    const groups = [
++      { title: 'Hard disk drives', disks: disks.filter((disk) => !this.isNvme(disk) && disk.type === 'HDD') },
++      { title: 'NVMe drives', disks: disks.filter((disk) => this.isNvme(disk)) },
++      { title: 'Other SSDs', disks: disks.filter((disk) => !this.isNvme(disk) && disk.type === 'SSD') },
++      { title: 'Other disks', disks: disks.filter((disk) => !this.isNvme(disk) && disk.type !== 'HDD' && disk.type !== 'SSD') },
++    ];
++    return groups.filter((group) => group.disks.length > 0);
++  });
 +  protected readonly temperatures = signal<DiskTemperatures>({});
 +  protected readonly cpu = signal<{ name: string; value: number }[]>([]);
 +  protected readonly updated = signal<Date | null>(null);
@@ -332,6 +353,11 @@ index 0000000..17fb259
 +
 +  protected diskTemperature(disk: Disk): number | null {
 +    return this.temperatures()[disk.name] ?? this.temperatures()[disk.devname] ?? null;
++  }
++
++  private isNvme(disk: Disk): boolean {
++    return /^nvme[0-9]+(?:n[0-9]+)?(?:p[0-9]+)?$/i.test(disk.name || '')
++      || /^nvme[0-9]+(?:n[0-9]+)?(?:p[0-9]+)?$/i.test(disk.devname || '');
 +  }
 +
 +  private isExternalDevice(disk: Disk): boolean {

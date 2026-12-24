@@ -6,7 +6,10 @@ TrueNAS admin interface. Both use the authenticated TrueNAS session.
 ## Status
 
 The patch targets TrueNAS WebUI 25.10.9. The Thermal Console shows current
-readings and six hours of available CPU and disk history. It groups known
+readings and six hours of available CPU and disk history. Internal disks are grouped
+into hard drives, NVMe drives, and other SSDs. Each group sorts naturally by
+display name, with model and serial as fallbacks. External storage stays separate
+and uses the same ordering. It groups known
 JMicron RAID bridges and devices reported as USB under external storage.
 Disk names are saved to the TrueNAS disk description field using disk.update.
 The Hardware Inventory page lists system details, graphics, USB, storage and
