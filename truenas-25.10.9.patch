@@ -1,0 +1,154 @@
+diff --git a/src/app/admin.routes.ts b/src/app/admin.routes.ts
+index a0303d4..6ec07f9 100644
+--- a/src/app/admin.routes.ts
++++ b/src/app/admin.routes.ts
+@@ -20,6 +20,11 @@ export const adminRoutes: Routes = [
+         loadComponent: () => import('app/pages/dashboard/components/dashboard/dashboard.component').then((module) => module.DashboardComponent),
+         data: { title: T('Dashboard'), breadcrumb: T('Dashboard') },
+       },
++      {
++        path: 'thermal-console',
++        loadComponent: () => import('app/pages/thermal-console/thermal-console.component').then((module) => module.ThermalConsoleComponent),
++        data: { title: T('Thermal Console'), breadcrumb: T('Thermal Console') },
++      },
+       {
+         path: 'system',
+         loadChildren: () => import('./pages/system/system.routes').then((module) => module.systemRoutes),
+diff --git a/src/app/pages/thermal-console/thermal-console.component.html b/src/app/pages/thermal-console/thermal-console.component.html
+new file mode 100644
+index 0000000..cf34662
+--- /dev/null
++++ b/src/app/pages/thermal-console/thermal-console.component.html
+@@ -0,0 +1,41 @@
++<h1>Thermal Console</h1>
++<p>Live readings from your TrueNAS session.</p>
++@if (info(); as system) {
++  <section>
++    <h2>System</h2>
++    <p>{{ system.hostname }} · {{ system.model }}</p>
++    <p>{{ system.physical_cores }} physical cores · {{ system.cores }} logical CPUs</p>
++    <p>TrueNAS {{ system.version }}</p>
++  </section>
++}
++<section>
++  <h2>CPU temperatures</h2>
++  <div class="cards">
++    @for (reading of cpu(); track reading.name) {
++      <article><span>{{ reading.name }}</span><strong>{{ reading.value }} °C</strong></article>
++    } @empty {
++      <p>CPU temperature readings are unavailable.</p>
++    }
++  </div>
++</section>
++<section>
++  <h2>Disk temperatures</h2>
++  <p>Refreshes every minute. A disk without a reading is shown as unavailable.</p>
++  <div class="cards">
++    @for (disk of disks(); track disk.identifier) {
++      <article>
++        <span>{{ disk.devname }} · {{ disk.model }}</span>
++        <strong>@if (diskTemperature(disk) !== null) { {{ diskTemperature(disk) }} °C } @else { Unavailable }</strong>
++        <small>{{ disk.serial }}</small>
++      </article>
++    }
++  </div>
++  @if (updated(); as time) {
++    <p>Last disk update {{ time.toLocaleTimeString() }}</p>
++  }
++  @if (error()) { <p role="alert">{{ error() }}</p> }
++</section>
++<section>
++  <h2>Fans</h2>
++  <p>TrueNAS reporting does not expose motherboard fan RPM through this page's API. Use the NAS Thermal Console for exposed hardware sensors.</p>
++</section>
+diff --git a/src/app/pages/thermal-console/thermal-console.component.scss b/src/app/pages/thermal-console/thermal-console.component.scss
+new file mode 100644
+index 0000000..cc3cd21
+--- /dev/null
++++ b/src/app/pages/thermal-console/thermal-console.component.scss
+@@ -0,0 +1,5 @@
++section { margin: 1.5rem 0; }
++.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
++article { border: 1px solid var(--lines, #777); border-radius: 8px; padding: 16px; display: grid; gap: 8px; }
++strong { font-size: 1.6rem; }
++small { overflow-wrap: anywhere; }
+diff --git a/src/app/pages/thermal-console/thermal-console.component.ts b/src/app/pages/thermal-console/thermal-console.component.ts
+new file mode 100644
+index 0000000..6a1080b
+--- /dev/null
++++ b/src/app/pages/thermal-console/thermal-console.component.ts
+@@ -0,0 +1,56 @@
++import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
++import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
++import { catchError, EMPTY, exhaustMap, forkJoin, timer } from 'rxjs';
++import { Disk, DiskTemperatures } from 'app/interfaces/disk.interface';
++import { SystemInfo } from 'app/interfaces/system-info.interface';
++import { ApiService } from 'app/modules/websocket/api.service';
++
++@Component({
++  selector: 'ix-thermal-console',
++  changeDetection: ChangeDetectionStrategy.OnPush,
++  templateUrl: './thermal-console.component.html',
++  styleUrls: ['./thermal-console.component.scss'],
++})
++export class ThermalConsoleComponent {
++  private readonly api = inject(ApiService);
++  private readonly destroyRef = inject(DestroyRef);
++  protected readonly info = signal<SystemInfo | null>(null);
++  protected readonly disks = signal<Disk[]>([]);
++  protected readonly temperatures = signal<DiskTemperatures>({});
++  protected readonly cpu = signal<{ name: string; value: number }[]>([]);
++  protected readonly updated = signal<Date | null>(null);
++  protected readonly error = signal('');
++
++  constructor() {
++    this.api.call('system.info').pipe(takeUntilDestroyed(this.destroyRef))
++      .subscribe({ next: (info) => this.info.set(info), error: () => this.error.set('System information unavailable') });
++
++    this.api.subscribe('reporting.realtime').pipe(takeUntilDestroyed(this.destroyRef))
++      .subscribe((event) => {
++        const readings = event.fields.cpu;
++        this.cpu.set(Object.entries(readings)
++          .filter(([name, value]) => /^cpu[0-9]+$/.test(name) && typeof value === 'object' && Number.isFinite(value.temp) && value.temp > 0)
++          .map(([name, value]) => ({ name, value: value.temp })));
++      });
++
++    timer(0, 60000).pipe(
++      exhaustMap(() => forkJoin({
++        disks: this.api.call('disk.query'),
++        temperatures: this.api.call('disk.temperatures'),
++      }).pipe(catchError(() => {
++        this.error.set('Disk temperatures unavailable. Check your TrueNAS permissions and reporting service.');
++        return EMPTY;
++      }))),
++      takeUntilDestroyed(this.destroyRef),
++    ).subscribe(({ disks, temperatures }) => {
++      this.disks.set(disks);
++      this.temperatures.set(temperatures);
++      this.updated.set(new Date());
++      this.error.set('');
++    });
++  }
++
++  protected diskTemperature(disk: Disk): number | null {
++    return this.temperatures()[disk.name] ?? this.temperatures()[disk.devname] ?? null;
++  }
++}
+diff --git a/src/app/services/navigation/navigation.service.ts b/src/app/services/navigation/navigation.service.ts
+index 3f76109..71622e1 100644
+--- a/src/app/services/navigation/navigation.service.ts
++++ b/src/app/services/navigation/navigation.service.ts
+@@ -23,6 +23,13 @@ export class NavigationService {
+       icon: iconMarker('dashboard'),
+       state: 'dashboard',
+     },
++    {
++      name: T('Thermal Console'),
++      type: MenuItemType.Link,
++      tooltip: T('Thermal Console'),
++      icon: iconMarker('device_thermostat'),
++      state: 'thermal-console',
++    },
+     {
+       name: T('Storage'),
+       type: MenuItemType.Link,

@@ -1,0 +1,66 @@
+name: Track TrueNAS WebUI releases
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable upstream tag, or leave empty for latest
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-release-tracking
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select upstream release
+        id: release
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: python3 scripts/select_release.py
+      - uses: actions/setup-node@v4
+        if: steps.release.outputs.build == 'true'
+        with:
+          node-version: '22'
+      - name: Apply patch and build
+        if: steps.release.outputs.build == 'true'
+        env:
+          UPSTREAM_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git clone --depth 1 --branch "$UPSTREAM_TAG" https://github.com/truenas/webui.git upstream
+          git -C upstream apply "$GITHUB_WORKSPACE/truenas-$(cat BASE_VERSION).patch"
+          cd upstream
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+          yarn install --frozen-lockfile
+          yarn icons
+          node setup-production-env.js
+          node --max-old-space-size=8192 node_modules/@angular/cli/bin/ng build --configuration production --base-href /ui/
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.release.outputs.build == 'true'
+        with:
+          name: thermal-ui-${{ steps.release.outputs.tag }}
+          path: upstream/dist
+          retention-days: 14
+      - name: Record new release for review
+        if: always() && steps.release.outputs.newer == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ steps.release.outputs.tag }}
+          BUILD_RESULT: ${{ job.status }}
+        run: |
+          title="Review TrueNAS WebUI $UPSTREAM_TAG"
+          existing=$(gh issue list --state all --search "$title in:title" --json title --jq '.[].title' | grep -Fx -- "$title" || true)
+          if [ -z "$existing" ]; then
+            gh issue create --title "$title" --body "Upstream release detected. Build status: $BUILD_RESULT. Review the workflow run, resolve patch conflicts if any, update BASE_VERSION and the patch, and review the deployment plan before installing."
+          fi
