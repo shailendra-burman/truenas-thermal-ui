@@ -2,6 +2,7 @@ name: Track TrueNAS WebUI releases
 
 on:
   push:
+    branches: [main]
     paths:
       - 'BASE_VERSION'
       - 'truenas-*.patch'
@@ -27,6 +28,9 @@ concurrency:
 jobs:
   track:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      newer: ${{ steps.release.outputs.newer }}
     steps:
       - uses: actions/checkout@v4
       - name: Select upstream release
@@ -45,6 +49,8 @@ jobs:
         run: |
           git clone --depth 1 --branch "$UPSTREAM_TAG" https://github.com/truenas/webui.git upstream
           git -C upstream apply "$GITHUB_WORKSPACE/truenas-$(cat BASE_VERSION).patch"
+          git -C upstream add -N .
+          git -C upstream diff --binary > "$RUNNER_TEMP/thermal.patch"
           cd upstream
           corepack enable
           corepack prepare yarn@1.22.22 --activate
@@ -58,6 +64,12 @@ jobs:
           name: thermal-ui-${{ steps.release.outputs.tag }}
           path: upstream/dist
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.release.outputs.newer == 'true'
+        with:
+          name: proposed-patch
+          path: ${{ runner.temp }}/thermal.patch
+          retention-days: 14
       - name: Record new release for review
         if: always() && steps.release.outputs.newer == 'true'
         env:
@@ -70,3 +82,37 @@ jobs:
           if [ -z "$existing" ]; then
             gh issue create --title "$title" --body "Upstream release detected. Build status: $BUILD_RESULT. Review the workflow run, resolve patch conflicts if any, update BASE_VERSION and the patch, and review the deployment plan before installing."
           fi
+
+  propose:
+    needs: track
+    if: needs.track.result == 'success' && needs.track.outputs.newer == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposed-patch
+          path: ${{ runner.temp }}/proposal
+      - name: Open a draft pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ needs.track.outputs.tag }}
+        run: |
+          version="${UPSTREAM_TAG#TS-}"
+          branch="upstream/$version"
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
+            echo "A pull request already exists for $version"
+            exit 0
+          fi
+          git switch -c "$branch"
+          cp "$RUNNER_TEMP/proposal/thermal.patch" "truenas-$version.patch"
+          printf '%s\n' "$version" > BASE_VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add BASE_VERSION "truenas-$version.patch"
+          git commit -m "Update thermal UI patch for $version"
+          git push origin "$branch"
+          gh pr create --draft --base main --head "$branch" --title "Update for TrueNAS WebUI $version" --body "The patch applied and the production UI built successfully. Review upstream changes and deployment requirements before merging."
