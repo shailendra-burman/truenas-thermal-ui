@@ -1,6 +1,12 @@
 name: Track TrueNAS WebUI releases
 
 on:
+  push:
+    paths:
+      - 'BASE_VERSION'
+      - 'truenas-*.patch'
+      - 'scripts/**'
+      - '.github/workflows/upstream.yml'
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
