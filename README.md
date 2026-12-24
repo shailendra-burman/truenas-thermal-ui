@@ -58,6 +58,6 @@ system image installation.
 
 ## Discussion topics
 
-Use the repository Discussions area for design proposals, sensor support,
+Join the [design discussion](https://github.com/shailendra-burman/truenas-thermal-ui/discussions/2) for proposals, sensor support,
 release compatibility and deployment planning. Use issues for actionable
 release failures and implementation work.
