@@ -45,7 +45,7 @@ jobs:
             echo "::error::No discussion category is available."
             exit 1
           fi
-          body=$(gh issue view 1 --json body --jq .body)
+          body=$(gh issue view 1 --repo "$GITHUB_REPOSITORY" --json body --jq .body)
           gh api graphql -f repo="$repo_id" -f category="$category_id" -f title="$title" -f body="$body" -f query='
             mutation($repo: ID!, $category: ID!, $title: String!, $body: String!) {
               createDiscussion(input: {repositoryId: $repo, categoryId: $category, title: $title, body: $body}) {
