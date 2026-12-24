@@ -24,10 +24,14 @@ if requested:
     if requested not in tags:
         raise SystemExit("Requested tag is not an existing stable upstream release")
     selected = requested
+elif os.environ.get("GITHUB_EVENT_NAME") == "push":
+    selected = "TS-" + base
+    if selected not in tags:
+        raise SystemExit("Baseline tag does not exist")
 else:
     selected = max(tags, key=tags.get)
 newer = tags[selected] > baseline
-should_build = newer or os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+should_build = newer or os.environ.get("GITHUB_EVENT_NAME") in ("workflow_dispatch", "push")
 with open(os.environ["GITHUB_OUTPUT"], "a") as output:
     output.write(f"tag={selected}\nnewer={str(newer).lower()}\nbuild={str(should_build).lower()}\n")
 print(f"Selected {selected}; baseline {base}; newer={newer}")
