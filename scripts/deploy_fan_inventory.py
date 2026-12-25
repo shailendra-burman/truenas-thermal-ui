@@ -35,7 +35,7 @@ def replace(path, data):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', required=True, type=Path)
-    parser.add_argument('--interface', required=True)
+    parser.add_argument('--interface', default='eno1', help='Interface used for verification')
     args = parser.parse_args()
     source = args.source.resolve()
     if not (Path('/sys/class/net') / args.interface / 'address').is_file() or '/' in args.interface:
@@ -51,7 +51,8 @@ def main():
     mappings = config.setdefault('fan_inventory', [])
     if any(x.get('header') == 'FAN1' for x in mappings):
         raise SystemExit('FAN1 already configured; review existing mapping')
-    config.update(bind_interface=args.interface, bind_port=8110)
+    config.pop('bind_interface', None)
+    config.update(bind_host='0.0.0.0', bind_port=8110)
     mappings.append(dict(header='FAN1', physical_header=None, fan='Noctua',
                          connector_pins=None, connection_status='Reported by operator',
                          sensor_id=None, sensor_verified=False,

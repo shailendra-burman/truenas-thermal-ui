@@ -18,7 +18,7 @@ def interface_address(name):
 
 def main():
     config = json.loads(Path('/app/config.json').read_text())
-    host = interface_address(config['bind_interface']) if config.get('bind_interface') else config.get('bind_host', '127.0.0.1')
+    host = interface_address(config['bind_interface']) if config.get('bind_interface') else config.get('bind_host', '0.0.0.0')
     env = os.environ.copy()
     env['THERMAL_TOKEN'] = Path('/app/access-token').read_text().strip()
     os.execve(sys.executable, [sys.executable, '-u', '/app/thermal.py',
