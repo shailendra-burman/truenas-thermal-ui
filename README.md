@@ -79,3 +79,22 @@ release failures and implementation work.
 ## SNAS integration
 
 The [SNAS repository](https://github.com/shailendra-burman/nas-data-ingestion) maintains a combined 25.10.9 WebUI patch including Thermal Console, Hardware Inventory and SNAS. Use its combined build for installations with SNAS. Building and installing the thermal-only patch would remove the SNAS menu. Reconcile both patches when updating the TrueNAS baseline.
+
+## Physical fan inventory
+
+The separate console's Hardware inventory displays `fan_inventory` entries
+from its configuration. Record the actual motherboard header, fan model,
+connector pin count and cooling zone after inspecting the cabling with power
+off. The example records the operator-reported Noctua on FAN1. Its physical
+header and pin count are unverified. Drive 4 and Drive 5 being cooler does
+not establish which fan cools them.
+
+An optional `sensor_id` is matched to an exact observed fan ID only when
+`sensor_verified` is true. Missing readings remain unavailable. Linux
+hwmon channel numbers do not establish motherboard header names. Splitters
+may expose only one tachometer. Inventory never changes fan speeds.
+
+The ASUS X79-DELUXE manual identifies CHA_FAN1–4 and CPU_FAN/CPU_OPT.
+See the [ASUS connector diagram](https://dlcdnets.asus.com/pub/ASUS/mb/LGA2011/X79-Deluxe/E8419_x79_deluxe_um_WEB.pdf#page=56)
+for the physical connector layout. Verify the actual connector and fan
+before recording pin counts or wiring.

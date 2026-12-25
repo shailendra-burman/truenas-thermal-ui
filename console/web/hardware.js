@@ -14,6 +14,16 @@ async function loadHardware(){
  const board=h.board, cpu=h.cpu;
  root.append(node('p','', [board.board_vendor,board.board_name,'BIOS '+(board.bios_version||'unknown'),board.bios_date].filter(Boolean).join(' · ')));
  root.append(node('p','',[cpu['model name'],cpu['logical CPUs']+' logical CPUs',cpu.virtualization,'RAM '+(h.memory||'unknown')].filter(Boolean).join(' · ')));
+ const mappings=h.fan_inventory||[];
+ const fans=node('section','fan-inventory');fans.append(node('h3','','Physical fan headers'));
+ if(!mappings.length)fans.append(node('p','hint','No physical fan mappings configured.'));
+ for(const f of mappings){
+  const card=node('article','card');
+  card.append(node('div','label',f.header+' · '+(f.fan||'Fan unknown')));
+  for(const [label,value] of [['Physical header',f.physical_header||'Unverified'],['Connector pins',f.connector_pins||'Unverified'],['Connection',f.connection_status],['RPM',Number.isFinite(f.rpm)?f.rpm+' RPM':'Unavailable'],['Cooling zone',f.cooling_zone||'Unverified'],['Zone evidence',f.zone_status]])card.append(node('p','sub',label+': '+value));
+  fans.append(card);
+ }
+ root.append(fans);
  root.append(hardwareTable('PCI devices',h.pci.map(p=>[p.address,pciClasses[(p.category||'').slice(2,4)]||p.category,vendors[p.vendor]||p.vendor,p.device,p.driver,p.link_speed&&p.link_width?'Link '+p.link_speed+' ×'+p.link_width:null,p.max_speed&&p.max_width?'Max '+p.max_speed+' ×'+p.max_width:null].filter(Boolean).join(' · '))));
  root.append(hardwareTable('USB devices',h.usb.map(p=>[p.port,p.name,p.vendor+':'+p.device,p.speed_mbps&&p.speed_mbps+' Mb/s'].filter(Boolean).join(' · '))));
  root.append(hardwareTable('Network interfaces',h.network.map(p=>[p.name,p.state,p.driver,p.speed_mbps&&p.speed_mbps+' Mb/s'].filter(Boolean).join(' · '))));

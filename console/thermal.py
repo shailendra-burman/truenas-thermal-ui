@@ -15,6 +15,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+from fan_inventory import fan_inventory
 
 ROOT = Path(__file__).resolve().parent
 
@@ -228,8 +229,8 @@ class LinuxBackend:
 
 
 class Controller:
-    def __init__(self, backend):
-        self.backend=backend;self.lock=threading.RLock();self.stop=threading.Event()
+    def __init__(self, backend, config=None):
+        self.config=config or {};self.backend=backend;self.lock=threading.RLock();self.stop=threading.Event()
         self.manual={};self.events=deque(maxlen=100);self.history=deque(maxlen=720)
         self.current={'sensors':[],'fans':[],'warnings':['Waiting for first sample'],'updated':None}
         self.emergency=False;self.last_rpm_ok={};self.last_reason={};self.error=None
@@ -317,7 +318,9 @@ def make_handler(controller, token):
             if path=='/api/hardware':
                 if not self.authenticated():return self.reply(401,{'error':'Sign in with the app access token'})
                 from hardware import inventory
-                return self.reply(200,inventory())
+                data=inventory()
+                data['fan_inventory']=fan_inventory(controller.config,controller.snapshot().get('fans',[]))
+                return self.reply(200,data)
             if path=='/api/status':
                 if not self.authenticated():return self.reply(401,{'error':'Sign in with the app access token'})
                 return self.reply(200,controller.snapshot())
@@ -366,7 +369,7 @@ def main():
         else:
             backend=LinuxBackend(config)
     if args.demo and args.host not in ('127.0.0.1','::1'):parser.error('Demo binds only to loopback')
-    controller=Controller(backend);server=ThreadingHTTPServer((args.host,args.port),make_handler(controller,token))
+    controller=Controller(backend, {} if args.demo else config);server=ThreadingHTTPServer((args.host,args.port),make_handler(controller,token))
     thread=threading.Thread(target=controller.loop,daemon=True);thread.start()
     def shutdown(*_):controller.stop.set();threading.Thread(target=server.shutdown,daemon=True).start()
     signal.signal(signal.SIGTERM,shutdown);signal.signal(signal.SIGINT,shutdown)
