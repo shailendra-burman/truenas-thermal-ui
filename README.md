@@ -98,3 +98,13 @@ The ASUS X79-DELUXE manual identifies CHA_FAN1–4 and CPU_FAN/CPU_OPT.
 See the [ASUS connector diagram](https://dlcdnets.asus.com/pub/ASUS/mb/LGA2011/X79-Deluxe/E8419_x79_deluxe_um_WEB.pdf#page=56)
 for the physical connector layout. Verify the actual connector and fan
 before recording pin counts or wiring.
+
+For a host-network container using `container_entry.py`, set
+`bind_interface` in the private console configuration to the intended
+management interface. The entry point resolves its IPv4 address at startup
+and fails if the interface has no address. Alternatively set `bind_host`,
+which defaults to all IPv4 interfaces for the host-network entry point, and optionally `bind_port` (default 8110).
+Restart the app after an address change. Use a stable DHCP reservation
+and an HTTPS proxy for access outside a trusted local network.
+
+Listening on all interfaces exposes the console on every reachable network. Restrict access with firewall rules and an HTTPS proxy. Set `bind_host` explicitly to narrow the listener.
