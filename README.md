@@ -108,3 +108,8 @@ Restart the app after an address change. Use a stable DHCP reservation
 and an HTTPS proxy for access outside a trusted local network.
 
 Listening on all interfaces exposes the console on every reachable network. Restrict access with firewall rules and an HTTPS proxy. Set `bind_host` explicitly to narrow the listener.
+
+The console includes the standard 12 V four-pin PWM reference. Pin 1 is
+ground, pin 2 is power, pin 3 is tachometer feedback and pin 4 is PWM.
+Three-pin fans omit PWM. Verify the physical connector and the fan model
+before using this reference for wiring.

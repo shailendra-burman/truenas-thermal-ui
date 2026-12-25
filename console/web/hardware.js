@@ -16,6 +16,7 @@ async function loadHardware(){
  root.append(node('p','',[cpu['model name'],cpu['logical CPUs']+' logical CPUs',cpu.virtualization,'RAM '+(h.memory||'unknown')].filter(Boolean).join(' · ')));
  const mappings=h.fan_inventory||[];
  const fans=node('section','fan-inventory');fans.append(node('h3','','Physical fan headers'));
+ fans.append(node('p','hint','Standard 4-pin PWM reference: 1 GND · 2 +12 V · 3 tachometer · 4 PWM. Verify the fan and header before wiring.'));
  if(!mappings.length)fans.append(node('p','hint','No physical fan mappings configured.'));
  for(const f of mappings){
   const card=node('article','card');
