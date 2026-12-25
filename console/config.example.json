@@ -1,1 +1,19 @@
-{"enable_control": false, "disks": [], "fans": [], "disk_labels": {}}
+{
+  "enable_control": false,
+  "disks": [],
+  "fans": [],
+  "disk_labels": {},
+  "fan_inventory": [
+    {
+      "header": "FAN1",
+      "physical_header": null,
+      "fan": "Noctua",
+      "connector_pins": null,
+      "connection_status": "Reported by operator",
+      "sensor_id": null,
+      "sensor_verified": false,
+      "cooling_zone": "Drive 4 and Drive 5 are cooler; fan association unknown",
+      "zone_status": "Unverified"
+    }
+  ]
+}
