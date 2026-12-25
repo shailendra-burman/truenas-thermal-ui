@@ -49,11 +49,10 @@ def main():
     config_path = ROOT / 'config.json'
     config = json.loads(config_path.read_text())
     mappings = config.setdefault('fan_inventory', [])
-    if any(x.get('header') == 'FAN1' for x in mappings):
-        raise SystemExit('FAN1 already configured; review existing mapping')
     config.pop('bind_interface', None)
     config.update(bind_host='0.0.0.0', bind_port=8110)
-    mappings.append(dict(header='FAN1', physical_header=None, fan='Noctua',
+    if not any(x.get('header') == 'FAN1' for x in mappings):
+        mappings.append(dict(header='FAN1', physical_header=None, fan='Noctua',
                          connector_pins=None, connection_status='Reported by operator',
                          sensor_id=None, sensor_verified=False,
                          cooling_zone='Drive 4 and Drive 5 are cooler; fan association unknown',
